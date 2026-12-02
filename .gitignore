@@ -1,0 +1,26 @@
+# build
+backend/build/
+backend/.gradle/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# local · secrets
+.env
+*.env
+!*.env.example
+*.pem
+*.key
+
+# editor · os
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# 빌드 결과
+build/
+
+# 무설치 도구 (공유 폴더 tools.zip 을 풀어 둠 · scripts/use-tools.sh)
+tools/
