@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # 이슈 작업 시작 한 번에 — (new 면) 이슈 생성 → origin/prod 에서 이슈 브랜치 · 이슈별 작업 폴더(worktree) → push → 이슈 댓글
 #   → 작업지시서 → 「새 이슈 세션에 줄 첫 지시」 출력. AI 작업 지침(docs/ai-work-guide.md) 3.1 · 3.2 를 그대로 실행한다.
-#   스크립트는 AI 도구를 실행하지 않는다 — 원래 세션의 AI 가 자기 도구의 세션 만들기 기능으로 작업 폴더에 이슈 세션을 만들고
-#   이 첫 지시를 준다. 기능이 없으면 첫 지시를 사람에게 보여 주고 사람이 그 폴더에서 직접 연다 (PC 설정 없음).
+#   스크립트는 AI 도구를 실행하지 않는다 — 원래 세션의 AI 가 자기 도구를 새 터미널 창에서 자동 진행으로 실행해(작업 폴더에서 ·
+#   세션 이름 issue-<번호> · 원래 레포 폴더 접근 허용) 이 첫 지시를 프롬프트로 준다. 안 되면 세션 만들기 기능, 그것도 없으면
+#   첫 지시를 사람에게 보여 주고 사람이 그 폴더에서 직접 연다 (PC 설정 없음).
 #
 #   bash scripts/start.sh <이슈 번호> <요약> [--from <원래 세션 ID>]                       있는 이슈로 시작
 #   bash scripts/start.sh new <요약> --title "제목" --body-file <파일> [--from <ID>]        이슈를 만들고 시작 (본문은 3.1 형식)
@@ -64,6 +65,22 @@ MAIN="$(cd "$(dirname "$COMMON")" && pwd)"            # 원래 레포 폴더 (wo
 WTBASE="${WORKTREE_DIR:-$(dirname "$MAIN")/ax-wt}"
 winpath() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
 
+# 원래 레포 폴더를 최신 origin/prod 로 맞춘다 — 이슈 세션이 거기서 읽는 AGENTS.md · 지침이 옛것이 아니게 (#101).
+# prod 브랜치 · 추적 파일 미커밋 변경 없음 · fast-forward 가능할 때만. 아니면 바꾸지 않고 경고만(진행은 계속). 추적 안 된 파일은 그대로.
+sync_main() {
+  local cur old new
+  old="$(git -C "$MAIN" rev-parse --short=9 HEAD 2>/dev/null)" || return 0
+  new="$(git -C "$MAIN" rev-parse --short=9 origin/prod 2>/dev/null)" || return 0
+  [ "$old" = "$new" ] && return 0
+  cur="$(git -C "$MAIN" branch --show-current 2>/dev/null)"
+  if [ "$cur" != prod ]; then echo "주의: 원래 레포 폴더가 prod 가 아니라(${cur:-detached}) 최신 prod 로 맞추지 않습니다 — 지침이 옛것일 수 있음" >&2; return 0; fi
+  if [ -n "$(git -C "$MAIN" status --porcelain --untracked-files=no)" ]; then echo "주의: 원래 레포 폴더에 커밋하지 않은 변경이 있어 최신 prod 로 맞추지 않습니다 (prod $old · origin/prod $new)" >&2; return 0; fi
+  if ! git -C "$MAIN" merge-base --is-ancestor HEAD origin/prod; then echo "주의: 원래 레포 폴더 prod 가 origin/prod 와 갈라져 맞추지 않습니다 (prod $old · origin/prod $new)" >&2; return 0; fi
+  if [ "$DRY" = 1 ]; then echo "[--dry-run] 원래 레포 폴더: prod $old → $new (맞출 예정)"; return 0; fi
+  git -C "$MAIN" merge --quiet --ff-only origin/prod >/dev/null 2>&1 || { echo "주의: 원래 레포 폴더를 최신 prod 로 맞추지 못했습니다 (prod $old · origin/prod $new)" >&2; return 0; }
+  echo "원래 레포 폴더: prod $old → $new"
+}
+
 # 원래 세션 ID — 없으면 자리표시 (세션을 만드는 AI 가 자기 세션 ID 로 채운다)
 FROMV="${FROM:-<원래 세션 ID — 이 지시를 주는 세션이 채움>}"
 
@@ -79,24 +96,9 @@ print_first() {
   echo "원래 세션 ID: $FROMV"
   echo "질문 · 확인 요청 · 결과 보고는 사람에게 묻지 말고 원래 세션으로 보낼 것 — 보고의 「사람이 할 일」 자리는 「원래 세션의 지시 대기」 (AGENTS 12 · 지침 3.2 「소통 규칙」)."
   echo "------------------------------------------------------------"
-  echo "원래 세션: 자기 AI 도구의 세션 만들기 기능으로 작업 폴더 $dirw 에 이슈 세션을 만들고 위 지시를 준다."
-  echo "  기능이 없거나 작업 폴더가 그 도구의 신뢰 폴더가 아니면 위 지시를 사람에게 보여 주고, 사람이 그 폴더에서 직접 연다."
-}
-
-# 원래 레포 폴더를 최신 origin/prod 로 맞춘다 — 이슈 세션이 거기서 읽는 AGENTS.md · 지침이 옛것이 아니게 (#101).
-# prod 브랜치 · 추적 파일 미커밋 변경 없음 · fast-forward 가능할 때만. 아니면 바꾸지 않고 경고만(진행은 계속). 추적 안 된 파일은 그대로.
-sync_main() {
-  local cur old new
-  old="$(git -C "$MAIN" rev-parse --short=9 HEAD 2>/dev/null)" || return 0
-  new="$(git -C "$MAIN" rev-parse --short=9 origin/prod 2>/dev/null)" || return 0
-  [ "$old" = "$new" ] && return 0
-  cur="$(git -C "$MAIN" branch --show-current 2>/dev/null)"
-  if [ "$cur" != prod ]; then echo "주의: 원래 레포 폴더가 prod 가 아니라(${cur:-detached}) 최신 prod 로 맞추지 않습니다 — 지침이 옛것일 수 있음" >&2; return 0; fi
-  if [ -n "$(git -C "$MAIN" status --porcelain --untracked-files=no)" ]; then echo "주의: 원래 레포 폴더에 커밋하지 않은 변경이 있어 최신 prod 로 맞추지 않습니다 (prod $old · origin/prod $new)" >&2; return 0; fi
-  if ! git -C "$MAIN" merge-base --is-ancestor HEAD origin/prod; then echo "주의: 원래 레포 폴더 prod 가 origin/prod 와 갈라져 맞추지 않습니다 (prod $old · origin/prod $new)" >&2; return 0; fi
-  if [ "$DRY" = 1 ]; then echo "[--dry-run] 원래 레포 폴더: prod $old → $new (맞출 예정)"; return 0; fi
-  git -C "$MAIN" merge --quiet --ff-only origin/prod >/dev/null 2>&1 || { echo "주의: 원래 레포 폴더를 최신 prod 로 맞추지 못했습니다 (prod $old · origin/prod $new)" >&2; return 0; }
-  echo "원래 레포 폴더: prod $old → $new"
+  echo "원래 세션: 자기 AI 도구를 새 터미널 창에서 자동 진행으로 실행해 이슈 세션을 연다 — 시작 폴더 $dirw · 세션 이름 issue-$2 · 원래 레포 폴더($inst) 접근 허용 · 위 지시를 프롬프트로."
+  echo "  안 되면 도구의 세션 만들기 기능으로, 그것도 없거나 작업 폴더가 그 도구의 신뢰 폴더가 아니면 위 지시를 사람에게 보여 주고 사람이 그 폴더에서 직접 연다."
+  echo "  새 창 세션은 원래 세션이 닫지 못할 수 있다 — 일이 끝나면 사람에게 창 닫기를 안내한다."
 }
 
 # 작업지시서 (레포 밖 · 이 PC 경로). 요구사항 · 지침은 복사하지 않고 정본(GitHub 이슈 · 원래 레포 폴더)을 가리킨다.
@@ -129,6 +131,7 @@ write_handoff() {
 ## 5. 이 문서 갱신 (AI)
 - 세션을 끝내거나 다른 창 · 세션으로 넘기기 전에 3장(한 일 · 커밋 여부 · 확인 결과 · 결정 대기)과 4장(다음 할 일)을 고친다.
 - 중요한 결정은 이슈 #$N 댓글로도 남긴다 (이 파일은 이 PC에만 있다).
+- 이슈 세션은 검수(qa) 머지까지만 연다. qa 머지가 끝나면 3 · 4장을 갱신하고 원래 세션이 이 세션을 닫는다. 운영 PR 은 원래 세션이 올린다(prod 충돌 · 재작업이면 \`start.sh open <번호> --new\` 로 다시 연다).
 EOF
   echo "작업지시서: $(winpath "$HF")"
 }
