@@ -1,0 +1,6 @@
+# 테스트는 메모리 DB. config/ 아래에 두어 main 의 application.yml 을 가리지 않고 값만 덮어쓴다.
+spring:
+  datasource:
+    url: jdbc:h2:mem:board;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
