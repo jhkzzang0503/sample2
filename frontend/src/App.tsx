@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { ApiError, createPost, deletePost, listPosts, login, logout, me, Post, User } from './api';
+import { ApiError, createPost, deletePost, listPosts, login, logout, me, PostPage, User } from './api';
 import { formatDate } from './formatDate';
 
 export default function App() {
@@ -50,7 +50,10 @@ function Login({ initialError, onLogin }: { initialError: string; onLogin: (user
 }
 
 function Board({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
-  const [posts, setPosts] = useState<Post[]>([]);
+  // query: 조회 조건 · result: 화면에 보이는 응답과 그때의 검색어
+  const [query, setQuery] = useState({ q: '', page: 0 });
+  const [result, setResult] = useState<(PostPage & { q: string }) | null>(null);
+  const [keyword, setKeyword] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ title: '', content: '' });
@@ -58,8 +61,36 @@ function Board({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   // 401 이면 세션이 끝난 것이므로 로그인 화면으로 돌아간다
   const fail = (e: ApiError) => (e.status === 401 ? onSignedOut() : setError(e.message));
 
-  const load = () => listPosts().then(setPosts).catch(fail);
-  useEffect(() => { load(); }, []);
+  // 같은 조건이어도 새 객체를 넣으면 다시 조회한다
+  const reload = () => setQuery((current) => ({ ...current }));
+  useEffect(() => {
+    let stale = false; // 늦게 온 이전 응답은 버린다
+    listPosts(query.q, query.page)
+      .then((r) => {
+        if (stale) return;
+        // 마지막 페이지의 글을 모두 지웠으면 앞 페이지로
+        if (r.page > 0 && r.posts.length === 0) setQuery({ q: query.q, page: Math.max(r.totalPages - 1, 0) });
+        else setResult({ ...r, q: query.q });
+      })
+      .catch((e: ApiError) => { if (!stale) fail(e); });
+    return () => { stale = true; };
+  }, [query]);
+
+  const show = (q: string, page: number) => {
+    setError('');
+    setOpen(null);
+    setQuery({ q, page });
+  };
+
+  const search = (e: FormEvent) => {
+    e.preventDefault();
+    show(keyword.trim(), 0);
+  };
+
+  const showAll = () => {
+    setKeyword('');
+    show('', 0);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,7 +98,7 @@ function Board({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
     try {
       await createPost(form);
       setForm({ title: '', content: '' });
-      load();
+      showAll(); // 새 글이 보이도록 검색을 풀고 첫 페이지로
     } catch (err) {
       fail(err as ApiError);
     }
@@ -76,10 +107,12 @@ function Board({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const remove = async (id: number) => {
     setError('');
     await deletePost(id).catch(fail);
-    load();
+    reload();
   };
 
   const signOut = () => logout().then(onSignedOut).catch(fail);
+
+  const items = result ? [...result.notices, ...result.posts] : [];
 
   return (
     <>
@@ -95,8 +128,16 @@ function Board({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         {error && <p className="error">{error}</p>}
       </form>
 
+      <form onSubmit={search} className="search" role="search">
+        <input type="search" placeholder="제목 · 본문 · 작성자 검색" aria-label="검색어" maxLength={100} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <button type="submit">검색</button>
+        {result?.q && <button type="button" onClick={showAll}>전체 보기</button>}
+      </form>
+
+      {result && items.length === 0 && <p className="empty">{result.q ? '검색 결과가 없습니다' : '글이 없습니다'}</p>}
+
       <ul className="list">
-        {posts.map((p) => (
+        {items.map((p) => (
           <li key={p.id} className="card">
             <button className="title" onClick={() => setOpen(open === p.id ? null : p.id)}>{p.title}</button>
             <span className="meta" title={formatDate(p.createdAt).full}>{p.author} · {formatDate(p.createdAt).short}</span>
@@ -109,6 +150,14 @@ function Board({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
           </li>
         ))}
       </ul>
+
+      {result && result.totalPages > 1 && (
+        <nav className="pager" aria-label="페이지">
+          <button type="button" disabled={result.page === 0} onClick={() => show(result.q, result.page - 1)}>이전</button>
+          <span>{result.page + 1} / {result.totalPages}</span>
+          <button type="button" disabled={result.page + 1 >= result.totalPages} onClick={() => show(result.q, result.page + 1)}>다음</button>
+        </nav>
+      )}
     </>
   );
 }

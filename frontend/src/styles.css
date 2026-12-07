@@ -12,3 +12,8 @@ button.title { background: none; color: inherit; padding: 0; font-weight: 700; t
 .meta { display: block; color: #6b7686; font-size: .85rem; margin-top: 4px; }
 .body p { white-space: pre-wrap; }
 .error { color: #c53030; margin: 0; }
+.search { display: flex; gap: 8px; margin-bottom: 12px; }
+.search input { flex: 1; min-width: 0; }
+.empty { text-align: center; color: #6b7686; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 12px; }
+button:disabled { opacity: .45; cursor: default; }
