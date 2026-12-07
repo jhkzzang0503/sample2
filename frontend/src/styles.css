@@ -4,8 +4,7 @@ h1 { font-size: 1.6rem; margin: 0 0 16px; }
 .card { background: #fff; border: 1px solid #e1e4ea; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
 form.card { display: grid; gap: 8px; }
 input, textarea { font: inherit; padding: 8px 10px; border: 1px solid #cdd2db; border-radius: 6px; }
-.row { display: flex; gap: 8px; }
-.row input { flex: 1; }
+.user { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 8px; }
 button { font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #2556c4; color: #fff; cursor: pointer; }
 button.ghost { background: transparent; color: #c53030; padding: 4px 0; }
 button.title { background: none; color: inherit; padding: 0; font-weight: 700; text-align: left; }
