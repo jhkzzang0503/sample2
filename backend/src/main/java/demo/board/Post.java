@@ -23,6 +23,9 @@ public class Post {
     @Column(nullable = false)
     private String author;
 
+    /** 작성 사용자. 비어 있는 글은 아무도 삭제할 수 없다. */
+    private Long authorId;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -30,9 +33,14 @@ public class Post {
     }
 
     public Post(String title, String content, String author) {
+        this(title, content, author, null);
+    }
+
+    public Post(String title, String content, String author, Long authorId) {
         this.title = title;
         this.content = content;
         this.author = author;
+        this.authorId = authorId;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -40,5 +48,6 @@ public class Post {
     public String getTitle() { return title; }
     public String getContent() { return content; }
     public String getAuthor() { return author; }
+    public Long getAuthorId() { return authorId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }
