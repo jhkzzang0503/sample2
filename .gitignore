@@ -1,3 +1,6 @@
+# 게시글 DB 파일 (BOARD_DB_URL 기본 위치)
+data/
+
 # build
 backend/build/
 backend/.gradle/

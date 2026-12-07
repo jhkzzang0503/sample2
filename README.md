@@ -18,7 +18,7 @@
 
 | 폴더 | 내용 |
 |---|---|
-| `backend/` | Spring Boot 3.3 · Java 21 · H2 메모리 DB · `/api/posts` |
+| `backend/` | Spring Boot 3.3 · Java 21 · H2 파일 DB · Flyway · `/api/posts` |
 | `frontend/` | React 19 · Vite · `/api` 는 8080으로 프록시 |
 | `AGENTS.md` | AI 작업 규칙 (어떤 AI 도구든 같음) |
 | `.github/` | 이슈 · PR 템플릿 |
@@ -33,6 +33,41 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 ```
 
 빌드: `bash scripts/build.sh <브랜치 또는 태그>` → `build/<env>/` (처음 한 번은 `OFFLINE=0`)
+
+## 게시글 저장소
+
+게시글은 H2 파일 DB 에 저장돼 재시작해도 남는다. 스키마는 Flyway(`backend/src/main/resources/db/migration/`)가 만들고, 앱은 시작할 때 모양만 확인한다(`ddl-auto=validate`). 테스트는 메모리 DB 를 쓴다.
+
+| 환경 변수 | 기본값 | 내용 |
+|---|---|---|
+| `BOARD_DB_URL` | `jdbc:h2:file:./data/board` | DB 위치 |
+| `BOARD_DB_USERNAME` | `sa` | DB 계정 |
+| `BOARD_DB_PASSWORD` | (빈 값) | DB 비밀번호 |
+| `BOARD_USERS_FILE` | (없음) | 계정 일괄 등록 파일 경로. 없으면 계정 없이 기동한다 |
+| `BOARD_COOKIE_SECURE` | `false` | HTTPS 로 서비스하면 `true` |
+
+- 기본 위치는 **실행한 폴더** 기준이다(`./gradlew bootRun` 은 `backend/data/`). 산출물 jar 를 다른 폴더에서 실행하면 다른 저장소가 되므로, 같은 글을 보려면 같은 폴더에서 실행하거나 `BOARD_DB_URL` 에 절대 경로를 준다.
+- 파일 DB 는 한 번에 한 프로세스만 연다.
+- 새 저장소는 글이 없는 상태로 시작한다.
+
+## 로그인 · 계정
+
+- 로그인해야 목록을 보고 글을 쓸 수 있다.
+- 가입 화면은 없다. 계정은 운영 담당이 일괄 등록한다.
+- 세션은 30분 동안 쓰지 않으면 만료된다. 서버를 재시작하면 다시 로그인한다.
+
+계정 일괄 등록 파일(`BOARD_USERS_FILE`)은 **레포 밖**에 두는 UTF-8 JSON 배열이다. 바꾼 내용은 재기동해야 반영된다.
+
+| 항목 | 내용 |
+|---|---|
+| `loginId` | 로그인 ID. 4~30자(소문자 · 숫자 · `.` `_` `-`) · 중복 불가 |
+| `displayName` | 화면에 보이는 이름. 30자 이하 |
+| `role` | `USER` 또는 `ADMIN` |
+| `passwordHash` | BCrypt 해시 `$2a` · `$2b` · `$2y` (평문 비밀번호를 쓰지 않는다) |
+
+- 모르는 항목이나 형식 오류가 있으면 기동에 실패한다.
+- 기동할 때 `loginId` 기준으로 추가 · 갱신한다. 파일에서 빠진 계정은 삭제하지 않는다.
+- 해시 만들기 예: `htpasswd -nBC 10 <loginId>` — 비밀번호는 입력창에 넣고, 출력에서 `:` 뒤가 해시다.
 
 ## Windows 에서 실행
 
